@@ -13,6 +13,7 @@
 
 > [!CAUTION]
 > - Currently **does NOT work** on gscartsw_lite v1.5 (if any of you DIY'ers have a solution, pls let me know!)
+> - It was recently discovered that only Inputs 1 - 7 can be detected on a gscartsw v3.2. The v0.5 gSE firmware now accounts for this with an optional setting.
 </br>
 
 > [!NOTE]
