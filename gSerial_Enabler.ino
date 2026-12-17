@@ -1,6 +1,6 @@
 /*
-* gSerial Enabler v0.4
-* Copyright (C) 2025 @Donutswdad
+* gSerial Enabler v0.5
+* Copyright (C) 2026 @Donutswdad
 *
 * This program is free software: you can redistribute it and/or modify
 * it under the terms of the GNU General Public License as published by
@@ -22,18 +22,26 @@
 //////////////////
 */
 
-uint8_t debugG = 0; // line ~180
+uint8_t debugG = 0; // line ~188
 
 uint16_t const offset = 0; // Only needed if multiple Donut Holes, gSerial Enablers, Donut Dongles are connected. Set offset so 2nd, 3rd, etc don't overlap profiles. (e.g. offset = 8;) 
 
 bool S0 = false;           // (Profile 0) 
                            //  ** Recommended to leave this option "false" if using in tandem with other Serial devices. ** (Leave JP1 trace un-cut)
 
+#define gscart32 0         // 0 = Default
+                           // 1 = gscartsw 3.2 compatibility mode. Only inputs 1 - 7 are supported and S0 is 'not' supported regardless of it's setting.
+
 ////////////////////
                        
 // gscart / gcomp adjustment variables for port detection
-float const highsamvolt = 2.4; // rise above this voltage for a high sample
+float const highsamvolt = 2.2; // rise above this voltage for a high sample
+#if gscart32
+byte const apin[3] = {A0,A2,A1}; // defines analog pins used to read bit0, bit1, bit2 respectively. swap pins A2/A1 for gscartsw 3.2 compat
+#else
 byte const apin[3] = {A0,A1,A2}; // defines analog pins used to read bit0, bit1, bit2 respectively
+#endif
+
 uint8_t const dch = 15; // (duty cycle high) at least this many high samples per "samsize" for a high bit (~75% duty cycle)
 uint8_t const dcl = 5; // (duty cycle low) at least this many high samples and less than "dch" per "samsize" indicate all inputs are in-active (~50% duty cycle)
 uint8_t const samsize = 20; // total number of ADC samples required to capture at least 1 period
@@ -95,6 +103,8 @@ void readGscart(){
   // Port7  1     1     0
   // Port8  1     1     1
 
+  // On gscartsw 3.2, both input 8 and the inactive state report 111, making them indistinguishable. IN_BIT1 and IN_BIT2 are also reversed.
+
   uint8_t fpdc = 0; // 1 = 50% duty cycle was detected / all ports are in-active
   uint8_t bit[3] = {0,0,0};
   float val[3] = {0,0,0};
@@ -141,7 +151,7 @@ void readGscart(){
     else if((bit[2] == 1) && (bit[1] == 1) && (bit[0] == 0)){ // 1 1 0
       sendSVS(207);
     } 
-    else if((bit[2] == 1) && (bit[1] == 1) && (bit[0] == 1)){ // 1 1 1
+    else if((bit[2] == 1) && (bit[1] == 1) && (bit[0] == 1) && !gscart32){ // 1 1 1
       sendSVS(208);
     }
     
@@ -160,7 +170,7 @@ void readGscart(){
     memset(bitprev,0,sizeof(bitprev));
     fpdcprev = fpdc;
 
-    if(S0){ // if trace has been cut, load S0_ SVS profile
+    if(S0 && !gscart32){ // if trace has been cut, load S0_ SVS profile
       sendSVS(0);
     }
 
@@ -177,11 +187,17 @@ void readGscart(){
     fpdccount = 0;
   }
 
-  if(debugG){ // debug
+  if(debugG && !gscart32){ // debug
     delay(200);
     Serial.print(F("A0 voltage:         "));Serial.println(val[0]/211);
     Serial.print(F("A1 voltage:         "));Serial.println(val[1]/211);
     Serial.print(F("A2 voltage:         "));Serial.println(val[2]/211);
+  }
+  else if(debugG && gscart32){
+    delay(200);
+    Serial.print(F("A0 voltage:         "));Serial.println(val[0]/211);
+    Serial.print(F("A1 voltage:         "));Serial.println(val[2]/211);
+    Serial.print(F("A2 voltage:         "));Serial.println(val[1]/211);
   }
 
   if(samcc < samsize) // increment counter until "samsize" has been reached then reset counter and "highcount"
@@ -195,10 +211,12 @@ void readGscart(){
 
 void sendSVS(uint16_t num){
   Serial.print(F("\rSVS NEW INPUT="));
-  Serial.print(num + offset);
+  if(num != 0)Serial.print(num + offset);
+  else Serial.print(num);
   Serial.println(F("\r"));
   delay(1000);
   Serial.print(F("\rSVS CURRENT INPUT="));
-  Serial.print(num + offset);
+  if(num != 0)Serial.print(num + offset);
+  else Serial.print(num);
   Serial.println(F("\r"));
 }
